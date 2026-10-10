@@ -91,10 +91,13 @@ sent from its other devices; nil to use the envelope's source."
       (typing (sgn-event--typing typing source))
       (exception (sgn-event--undecryptable exception source envelope))))))
 
-(defconst sgn-event--resent-exceptions
+(defconst sgn-event--device-exceptions
   '("ProtocolInvalidKeyIdException" "ProtocolInvalidKeyException"
     "ProtocolNoSessionException" "ProtocolInvalidMessageException")
-  "Types of decryption failure for which signal-cli asks for a resend.")
+  "Types of decryption failure that concern only this device.
+signal-cli asks the sender to resend such a message, but does not
+report whether it was one Signal displays: a typing indicator is
+never resent.")
 
 (defun sgn-event--undecryptable (exception source envelope)
   "Return a message event saying a message from SOURCE was lost.
@@ -112,8 +115,8 @@ placeholder, which the message replaces if the sender resends it."
                        ;; and the envelope does not say which group.
                        (when (and message (string-match-p "sender key" message))
                          " (it was sent to a group)")
-                       (when (member type sgn-event--resent-exceptions)
-                         ".  Their device was asked to resend it; it will appear here or in its group if it does."))
+                       (when (member type sgn-event--device-exceptions)
+                         ".  It may have been something Signal does not display, such as a typing indicator; your other devices show it if it was a message"))
                 :unreadable t :expires-in 0 :raw envelope))))
 
 (defun sgn-event--chat (data peer)

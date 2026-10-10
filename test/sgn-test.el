@@ -1248,7 +1248,7 @@ and a delete that arrives first applies when the message does."
     (sgn-test-receive-undecryptable
      7000 "NoSessionException: missing sender key state for distribution ID x"
      "ProtocolNoSessionException")
-    (should (string-match-p "sent to a group.*asked to resend"
+    (should (string-match-p "sent to a group.*typing indicator"
                             (car (sgn-test-body sgn-test-alice-uuid))))
     (sgn-test-receive (sgn-test-incoming "hello all" 7000 :group sgn-test-group))
     (should-not (sgn-test-body sgn-test-alice-uuid))

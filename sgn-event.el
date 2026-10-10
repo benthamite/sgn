@@ -47,7 +47,7 @@
 ;;   typing    :chat-id :sender :started
 ;;
 ;; A message signal-cli could not decrypt becomes a message event
-;; whose body says so.
+;; whose body says so, marked :unreadable.
 
 ;;; Code:
 
@@ -91,17 +91,30 @@ sent from its other devices; nil to use the envelope's source."
       (typing (sgn-event--typing typing source))
       (exception (sgn-event--undecryptable exception source envelope))))))
 
+(defconst sgn-event--resent-exceptions
+  '("ProtocolInvalidKeyIdException" "ProtocolInvalidKeyException"
+    "ProtocolNoSessionException" "ProtocolInvalidMessageException")
+  "Types of decryption failure for which signal-cli asks for a resend.")
+
 (defun sgn-event--undecryptable (exception source envelope)
   "Return a message event saying a message from SOURCE was lost.
 EXCEPTION is the JsonError signal-cli reported for ENVELOPE, for
-instance when the sender's safety number changed."
-  (list (list :kind 'message :chat-id source :chat-type "individual"
-              :sender source :timestamp (alist-get 'timestamp envelope)
-              :body (format "⚠ A message from this contact could not be read: %s"
-                            (or (alist-get 'message exception)
-                                (alist-get 'type exception)
-                                "unknown error"))
-              :expires-in 0 :raw envelope)))
+instance when the sender's safety number changed.  The event is a
+placeholder, which the message replaces if the sender resends it."
+  (let ((message (alist-get 'message exception))
+        (type (alist-get 'type exception)))
+    (list (list :kind 'message :chat-id source :chat-type "individual"
+                :sender source :timestamp (alist-get 'timestamp envelope)
+                :body (concat
+                       "⚠ A message from this contact could not be read: "
+                       (or message type "unknown error")
+                       ;; A sender key only encrypts group messages,
+                       ;; and the envelope does not say which group.
+                       (when (and message (string-match-p "sender key" message))
+                         " (it was sent to a group)")
+                       (when (member type sgn-event--resent-exceptions)
+                         ".  Their device was asked to resend it; it will appear here or in its group if it does."))
+                :unreadable t :expires-in 0 :raw envelope))))
 
 (defun sgn-event--chat (data peer)
   "Return (CHAT-ID . CHAT-TYPE) for DATA exchanged with PEER.

@@ -72,7 +72,7 @@
 (defvar sgn-db--merged (make-hash-table :test 'equal)
   "Map from phone numbers already merged to their ACI, this session.")
 
-(defconst sgn-db--schema-version 3
+(defconst sgn-db--schema-version 4
   "Schema version this code reads and writes.")
 
 ;;;; Low-level helpers
@@ -197,6 +197,7 @@ is written, and a nil value writes NULL."
        edit_status TEXT,
        read_at     INTEGER,
        raw_json    TEXT,
+       unreadable  INTEGER NOT NULL DEFAULT 0,
        UNIQUE(chat_id, sender, timestamp))"
     "CREATE INDEX idx_messages_chat_ts ON messages(chat_id, timestamp)"
     "CREATE INDEX idx_messages_sender_ts ON messages(sender, timestamp)"
@@ -306,8 +307,16 @@ database written by a newer sgn."
         (sgn-db--set-schema-version 2))
       (setq version 2))
     (when (= version 2)
-      (sgn-db--migrate-2-to-3)
-      (setq version 3))
+      (sgn-db--migrate-2)
+      (setq version sgn-db--schema-version))
+    (when (= version 3)
+      (sgn-db-with-transaction
+        (sgn-db-execute "ALTER TABLE messages
+                         ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0")
+        (sgn-db-execute "UPDATE messages SET unreadable = 1
+                         WHERE body LIKE '⚠ A message from this contact could not be read:%'")
+        (sgn-db--set-schema-version 4))
+      (setq version 4))
     version))
 
 (defun sgn-db--backup-before-migration (version)
@@ -319,11 +328,11 @@ database written by a newer sgn."
                                                 version))
                     dir))))
 
-(defun sgn-db--migrate-2-to-3 ()
-  "Rebuild a version 2 database in the version 3 schema.
+(defun sgn-db--migrate-2 ()
+  "Rebuild a version 2 database in the current schema.
 The old tables are renamed, the new schema created, and the data
 copied across.  Foreign keys are off while tables are rebuilt."
-  (sgn--log "sgn-db: migrating schema 2 to 3")
+  (sgn--log "sgn-db: migrating schema 2 to %d" sgn-db--schema-version)
   (sgn-db-execute "PRAGMA foreign_keys = OFF")
   (unwind-protect
       (sgn-db-with-transaction
@@ -344,7 +353,7 @@ copied across.  Foreign keys are off while tables are rebuilt."
           (sgn-db-execute (format "DROP TABLE old_%s" table)))
         (sgn-db-execute
          "INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')")
-        (sgn-db--set-schema-version 3))
+        (sgn-db--set-schema-version sgn-db--schema-version))
     (sgn-db-execute "PRAGMA foreign_keys = ON")))
 
 (defun sgn-db--copy-version-2-data ()
@@ -696,6 +705,15 @@ Their replies can no longer arrive once sgn has been restarted."
   (sgn-db-select "SELECT rowid, chat_id FROM messages
                   WHERE expires_at IS NOT NULL AND expires_at <= ?"
                  (list now)))
+
+(defun sgn-db-delete-unreadable (sender timestamp)
+  "Delete the placeholders for SENDER's unreadable message at TIMESTAMP.
+Return the IDs of the chats they were in."
+  (mapcar #'car (sgn-db-select
+                 "DELETE FROM messages
+                  WHERE sender = ? AND timestamp = ? AND unreadable = 1
+                  RETURNING chat_id"
+                 (list sender timestamp))))
 
 (defun sgn-db-delete-message (rowid)
   "Delete message ROWID and everything attached to it.

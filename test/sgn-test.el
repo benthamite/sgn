@@ -764,7 +764,7 @@ and a delete that arrives first applies when the message does."
               (sgn-db-init)
               (unwind-protect
                   (progn
-                    (should (= (sgn-db--schema-version) 3))
+                    (should (= (sgn-db--schema-version) sgn-db--schema-version))
                     (should (equal (mapcar (lambda (m) (list (plist-get m :body)
                                                              (plist-get m :outgoing)
                                                              (and (plist-get m :read-at) t)))
@@ -1232,6 +1232,58 @@ and a delete that arrives first applies when the message does."
                                (account . ,sgn-test-self-number))))))
     (should (string-match-p "could not be read: Untrusted identity"
                             (car (sgn-test-body sgn-test-alice-uuid))))))
+
+(defun sgn-test-receive-undecryptable (timestamp message type)
+  "Feed sgn Alice's message at TIMESTAMP that failed with MESSAGE and TYPE."
+  (sgn-rpc--handle-line
+   (json-encode `((jsonrpc . "2.0") (method . "receive")
+                  (params . ((exception . ((message . ,message) (type . ,type)))
+                             (envelope . ,(sgn-test-envelope :timestamp timestamp))
+                             (account . ,sgn-test-self-number))))))
+  (sgn-test-run-deferred))
+
+(ert-deftest sgn-test-resent-group-message-replaces-placeholder ()
+  "A resent group message replaces the placeholder in the direct chat."
+  (sgn-test-with-session
+    (sgn-test-receive-undecryptable
+     7000 "NoSessionException: missing sender key state for distribution ID x"
+     "ProtocolNoSessionException")
+    (should (string-match-p "sent to a group.*asked to resend"
+                            (car (sgn-test-body sgn-test-alice-uuid))))
+    (sgn-test-receive (sgn-test-incoming "hello all" 7000 :group sgn-test-group))
+    (should-not (sgn-test-body sgn-test-alice-uuid))
+    (should (equal (sgn-test-body sgn-test-group) '("hello all")))))
+
+(ert-deftest sgn-test-resent-direct-message-replaces-placeholder ()
+  "A resent direct message takes the placeholder's place."
+  (sgn-test-with-session
+    (sgn-test-receive-undecryptable 7000 "Invalid message" "ProtocolInvalidMessageException")
+    (sgn-test-receive (sgn-test-incoming "hi" 7000))
+    (should (equal (sgn-test-body sgn-test-alice-uuid) '("hi")))))
+
+(ert-deftest sgn-test-db-migrates-version-3 ()
+  "A version 3 database gains the unreadable flag on its placeholders."
+  (let* ((dir (make-temp-file "sgn-test-" t))
+         (sgn-db-directory dir)
+         (sgn-db--connection nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'sgn--log) #'ignore))
+          (sgn-db-init)
+          (sgn-db-ensure-chat "a" "individual")
+          (dolist (body '("⚠ A message from this contact could not be read: x" "fine"))
+            (sgn-db-insert-message (list :chat-id "a" :sender "a"
+                                         :timestamp (length body) :body body)))
+          (sgn-db-execute "ALTER TABLE messages DROP COLUMN unreadable")
+          (sgn-db--set-schema-version 3)
+          (sgn-db-close)
+          (sgn-db-init)
+          (should (= (sgn-db--schema-version) 4))
+          (should (equal (sgn-db-select "SELECT body, unreadable FROM messages
+                                         ORDER BY timestamp")
+                         '(("fine" 0)
+                           ("⚠ A message from this contact could not be read: x" 1))))
+          (sgn-db-close))
+      (delete-directory dir t))))
 
 (ert-deftest sgn-test-group-members-are-merged ()
   "A group member's number is merged into their ACI from the group list."

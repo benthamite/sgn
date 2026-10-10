@@ -183,8 +183,10 @@
          (timestamp (plist-get event :timestamp))
          (now (sgn-db-now))
          (latest (plist-get (sgn-db-get-chat chat-id) :last-msg-ts))
-         (rowid (sgn-db-insert-message
-                 (sgn-store--message-columns event now))))
+         (rowid (progn
+                  (sgn-store--drop-placeholders event)
+                  (sgn-db-insert-message
+                   (sgn-store--message-columns event now)))))
     ;; A message delivered late carries the timer of its time, which
     ;; may have changed since.
     (when (and rowid (or (null latest) (>= timestamp latest)))
@@ -201,6 +203,16 @@
       (unless outgoing
         (push (cons chat-id rowid) sgn-store--new-messages))
       (sgn-store-changed chat-id))))
+
+(defun sgn-store--drop-placeholders (event)
+  "Delete the placeholders the message EVENT stands in for.
+A message signal-cli could not decrypt is stored as a placeholder;
+when the sender resends it, with its original timestamp, the
+placeholder goes."
+  (unless (plist-get event :unreadable)
+    (apply #'sgn-store-changed
+           (sgn-db-delete-unreadable (plist-get event :sender)
+                                     (plist-get event :timestamp)))))
 
 (defun sgn-store--message-columns (event now)
   "Return the message columns for the message EVENT, received at NOW."
@@ -219,7 +231,8 @@
            :quote-author (plist-get quote-data :author)
            :quote-body (plist-get quote-data :body)
            :expires-in expires-in
-           :raw-json (sgn-store--json (plist-get event :raw)))
+           :raw-json (sgn-store--json (plist-get event :raw))
+           :unreadable (if (plist-get event :unreadable) 1 0))
      ;; A message sent from this account is read, and its timer runs
      ;; from now; an incoming one's timer starts when it is read.
      (when outgoing

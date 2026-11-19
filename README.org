@@ -290,10 +290,13 @@ The command ~sgn-link~ links =signal-cli= again.  It first stops =sgn=, since =s
 
 #+findex: sgn-chat
 #+findex: sgn-note-to-self
+#+findex: sgn-goto-message
 #+findex: sgn-dashboard
 The command ~sgn-chat~ prompts for a chat using ~completing-read~ and opens it, starting =sgn= first if needed.  The candidates are all chats, most recent first, followed by contacts you have no chat with yet.  Each candidate carries a hidden stable chat ID, so selection works correctly even when several contacts share a display name; such names are disambiguated with the contact's phone number or the start of their ID.  Annotations show unread counts and relative timestamps.  You can also type a phone number with a leading =+= that is not among the candidates.
 
 The command ~sgn-note-to-self~ opens the "Note to Self" chat, which is the conversation with your own Signal account.
+
+The command ~sgn-goto-message~ opens a chat at one of its messages, loading older history if the message is not among those shown.  A Signal message is identified by its chat's ID, its sender's ID and the timestamp it was sent at, in milliseconds; the command reads the three as one string, =CHAT-ID/SENDER/TIMESTAMP=, such as =aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/1795000000000=, starting =sgn= first if needed.  From Lisp it takes the three as separate arguments.  To get the chat's buffer at a message without showing it, use ~sgn-message-buffer~ ([[#h:chat-buffer-management][Chat buffer management]]).
 
 The command ~sgn-dashboard~ opens the chat list buffer ([[#h:dashboard][Dashboard]]).  If the =sgn= service is not running, it starts it first, unless =signal-cli= has already failed, in which case the dashboard shows the failure.
 
@@ -515,6 +518,8 @@ The function ~sgn-contacts-format-time~ formats a millisecond timestamp for chat
 #+findex: sgn-chat-schedule-redraw
 #+findex: sgn-chat-on-store-changed
 #+findex: sgn-chat-show-message
+#+findex: sgn-message-buffer
+#+findex: sgn-parse-message-id
 #+findex: sgn-chat-on-typing
 #+findex: sgn-chat-visible-p
 #+findex: sgn-chat-message-at-point
@@ -528,7 +533,9 @@ The function ~sgn-chat-open~ ensures the chat exists in the database and shows i
 
 The function ~sgn-chat-schedule-redraw~ redraws a chat's buffer, if it has one, once the current command is done; several requests before then cause a single redraw.  The function ~sgn-chat-on-store-changed~ calls it for each chat ID it receives, as a member of ~sgn-store-changed-functions~ ([[#h:hooks][Hooks]]).
 
-The function ~sgn-chat-show-message~ moves point to a message given its rowid, in the current chat buffer, raising the number of messages shown if the message is older than those drawn.  ~sgn-search-goto-result~ uses it.
+The function ~sgn-chat-show-message~ moves point to a message given its rowid, in the current chat buffer, raising the number of messages shown if the message is older than those drawn, and recenters the selected window on it if that window shows the buffer.  ~sgn-search-goto-result~ uses it.
+
+The function ~sgn-message-buffer~ takes a message's chat ID, sender ID and timestamp in milliseconds, and returns the chat's buffer, creating it if needed, with point at that message, older history loaded if needed.  It displays and selects no window, so another program can prepare the buffer and show it where it chooses; ~sgn-goto-message~ shows it in the selected window.  As for any chat buffer, the chat is marked read only once the buffer is in the selected window of a focused frame.  It signals a ~user-error~ saying which applies when =sgn= is not running (its database is not open), when the chat is unknown, when the chat has no such message, or when the message has expired.  The function ~sgn-parse-message-id~ splits a string =CHAT-ID/SENDER/TIMESTAMP= into those three, the timestamp as an integer, or returns ~nil~ when the string does not have that form; it splits from the right, since a group's ID may contain a slash.
 
 The function ~sgn-chat-on-typing~ shows or hides, in the header line of the chat's buffer, that a sender is typing.  An indicator that is not renewed disappears after fifteen seconds.  It is a member of ~sgn-store-typing-functions~.
 

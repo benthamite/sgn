@@ -1443,5 +1443,102 @@ and a delete that arrives first applies when the message does."
         (sqlite-close db)
         (delete-file file)))))
 
+;;;; Finding a message
+
+(defun sgn-test-receive-several (count)
+  "Receive COUNT messages from Alice, at timestamps 1000, 2000, ..."
+  (dotimes (i count)
+    (sgn-test-receive (sgn-test-incoming (format "message %d" (1+ i))
+                                         (* 1000 (1+ i))))))
+
+(defun sgn-test-timestamp-at-point (buffer)
+  "Return the timestamp of the message at point in BUFFER, or nil."
+  (with-current-buffer buffer
+    (plist-get (sgn-chat-message-at-point) :timestamp)))
+
+(ert-deftest sgn-test-message-buffer-in-loaded-history ()
+  "A message among those drawn gets point, in the chat's own buffer."
+  (sgn-test-with-session
+    (sgn-test-receive-several 3)
+    (let ((buf (sgn-message-buffer sgn-test-alice-uuid sgn-test-alice-uuid 2000)))
+      (should (eq buf (sgn-chat-buffer sgn-test-alice-uuid)))
+      (should (eql (sgn-test-timestamp-at-point buf) 2000)))))
+
+(ert-deftest sgn-test-message-buffer-loads-older-history ()
+  "A message older than those drawn is drawn, and gets point."
+  (sgn-test-with-session
+    (let ((sgn-history-page-size 2))
+      (sgn-test-receive-several 5)
+      (with-current-buffer (sgn-chat-get-buffer sgn-test-alice-uuid)
+        (should-not (string-match-p "message 1\n" (sgn-test-history
+                                                   sgn-test-alice-uuid))))
+      (let ((buf (sgn-message-buffer sgn-test-alice-uuid sgn-test-alice-uuid 1000)))
+        (should (eql (sgn-test-timestamp-at-point buf) 1000))
+        (should (string-match-p "message 1\n" (sgn-test-history
+                                               sgn-test-alice-uuid)))))))
+
+(ert-deftest sgn-test-message-buffer-unknown-chat ()
+  "An unknown chat is a user error that says so, and makes no buffer."
+  (sgn-test-with-session
+    (sgn-test-receive-several 1)
+    (let ((err (should-error (sgn-message-buffer sgn-test-bob-uuid
+                                                 sgn-test-bob-uuid 1000)
+                             :type 'user-error)))
+      (should (string-match-p "No Signal chat" (cadr err))))
+    (should-not (sgn-chat-buffer sgn-test-bob-uuid))))
+
+(ert-deftest sgn-test-message-buffer-unknown-message ()
+  "A known chat without the message is a user error that says so."
+  (sgn-test-with-session
+    (sgn-test-receive-several 2)
+    (let ((err (should-error (sgn-message-buffer sgn-test-alice-uuid
+                                                 sgn-test-alice-uuid 1500)
+                             :type 'user-error)))
+      (should (string-match-p "has no message" (cadr err))))
+    (should-error (sgn-message-buffer sgn-test-alice-uuid sgn-test-bob-uuid 1000)
+                  :type 'user-error)))
+
+(ert-deftest sgn-test-message-buffer-not-running ()
+  "Without sgn's database the function says sgn is not running."
+  (sgn-test-with-session
+    (sgn-test-receive-several 1)
+    (let* ((sgn-db--connection nil)
+           (err (should-error (sgn-message-buffer sgn-test-alice-uuid
+                                                  sgn-test-alice-uuid 1000)
+                              :type 'user-error)))
+      (should (string-match-p "not running" (cadr err))))))
+
+(ert-deftest sgn-test-message-buffer-displays-nothing ()
+  "Finding a message neither displays nor selects a window, nor marks it read."
+  (sgn-test-with-session
+    (sgn-test-receive-several 3)
+    (let* ((window (selected-window))
+           (shown (window-buffer window))
+           (windows (window-list nil 'never))
+           (buf (sgn-message-buffer sgn-test-alice-uuid sgn-test-alice-uuid 1000)))
+      (sgn-test-run-deferred)
+      (should (eq (selected-window) window))
+      (should (eq (window-buffer window) shown))
+      (should (equal (window-list nil 'never) windows))
+      (should-not (get-buffer-window buf t))
+      (should (sgn-db-unread-messages sgn-test-alice-uuid)))))
+
+(ert-deftest sgn-test-goto-message-shows-it ()
+  "The command shows the chat in the selected window, at the message."
+  (sgn-test-with-session
+    (sgn-test-receive-several 3)
+    (save-window-excursion
+      (sgn-goto-message sgn-test-alice-uuid sgn-test-alice-uuid 2000)
+      (should (eq (window-buffer) (sgn-chat-buffer sgn-test-alice-uuid)))
+      (should (eql (sgn-test-timestamp-at-point (current-buffer)) 2000)))))
+
+(ert-deftest sgn-test-parse-message-id ()
+  "A message ID splits from the right, so a group ID may hold a slash."
+  (should (equal (sgn-parse-message-id
+                  (format "ab/cd+=/%s/1795000000000" sgn-test-alice-uuid))
+                 (list "ab/cd+=" sgn-test-alice-uuid 1795000000000)))
+  (should-not (sgn-parse-message-id "chat/sender/notanumber"))
+  (should-not (sgn-parse-message-id "chat/1795000000000")))
+
 (provide 'sgn-test)
 ;;; sgn-test.el ends here

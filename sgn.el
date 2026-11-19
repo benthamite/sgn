@@ -274,5 +274,24 @@ would fail the same way."
   (sgn-ensure-running)
   (sgn-chat-open (sgn-store-self)))
 
+;;;###autoload
+(defun sgn-goto-message (chat-id sender timestamp)
+  "Show chat CHAT-ID at the message SENDER sent at TIMESTAMP.
+TIMESTAMP is in milliseconds.  Interactively, read the message as
+CHAT-ID/SENDER/TIMESTAMP, starting sgn first if needed."
+  (interactive (progn (sgn-ensure-running)
+                      (sgn--read-message-id)))
+  (let* ((buf (sgn-message-buffer chat-id sender timestamp))
+         (pos (with-current-buffer buf (point))))
+    (switch-to-buffer buf)
+    (goto-char pos)
+    (recenter)))
+
+(defun sgn--read-message-id ()
+  "Read a message as CHAT-ID/SENDER/TIMESTAMP and return its three parts."
+  (or (sgn-parse-message-id
+       (string-trim (read-string "Message (CHAT-ID/SENDER/TIMESTAMP): ")))
+      (user-error "Not of the form CHAT-ID/SENDER/TIMESTAMP")))
+
 (provide 'sgn)
 ;;; sgn.el ends here

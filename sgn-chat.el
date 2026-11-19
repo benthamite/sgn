@@ -693,7 +693,16 @@ The input being composed is set aside until the edit is done."
     (sgn-chat--redraw)))
 
 (defun sgn-chat-show-message (rowid)
-  "Move point to message ROWID, loading older history if needed."
+  "Move point to message ROWID, loading older history if needed.
+Recenter the selected window on it when that window shows the buffer."
+  (when (and (sgn-chat--goto-message rowid)
+             (eq (window-buffer) (current-buffer)))
+    (recenter)))
+
+(defun sgn-chat--goto-message (rowid)
+  "Move point to message ROWID, loading older history if needed.
+Return non-nil if the message is drawn, nil if it is not, as when it
+does not exist or has expired."
   (when-let* ((msg (sgn-db-get-message-by-rowid rowid)))
     (let ((newer (sgn-db-select-value
                   "SELECT count(*) FROM messages WHERE chat_id = ?1
@@ -708,8 +717,49 @@ The input being composed is set aside until the edit is done."
                            (goto-char (point-min))
                            (text-property-search-forward 'sgn-message-rowid
                                                          rowid t))))
-        (goto-char (prop-match-beginning match))
-        (recenter)))))
+        (goto-char (prop-match-beginning match))))))
+
+;;;; Finding a message
+
+(defun sgn-message-buffer (chat-id sender timestamp)
+  "Return the buffer of chat CHAT-ID with point at one of its messages.
+The message is the one SENDER sent at TIMESTAMP, an integer number of
+milliseconds: the three together identify a Signal message.  Older
+history is loaded if the message is not among those drawn.  No window
+is displayed or selected, so the chat is marked read only once its
+buffer is shown in the selected window of a focused frame.
+
+Signal a `user-error' if sgn's database is not open, if CHAT-ID is
+not a chat sgn knows, or if the chat has no such message or it has
+expired."
+  (unless (bound-and-true-p sgn-db--connection)
+    (user-error "sgn is not running"))
+  (let ((msg (sgn-db-get-message chat-id sender timestamp)))
+    (unless msg
+      (if (sgn-chat--known-p chat-id)
+          (user-error "Signal chat %s has no message from %s at %s"
+                      chat-id sender timestamp)
+        (user-error "No Signal chat %s" chat-id)))
+    (let ((buf (sgn-chat-get-buffer chat-id)))
+      (with-current-buffer buf
+        (unless (sgn-chat--goto-message (plist-get msg :rowid))
+          (user-error "Signal message from %s at %s in chat %s has expired"
+                      sender timestamp chat-id)))
+      buf)))
+
+(defun sgn-chat--known-p (chat-id)
+  "Return non-nil if CHAT-ID is a chat or has messages in the database."
+  (or (sgn-db-get-chat chat-id)
+      (> (sgn-db-count-messages chat-id) 0)))
+
+(defun sgn-parse-message-id (string)
+  "Return the message STRING names, as (CHAT-ID SENDER TIMESTAMP), or nil.
+STRING has the form CHAT-ID/SENDER/TIMESTAMP, with TIMESTAMP in
+milliseconds.  It is split from the right, because a group's ID may
+contain a slash."
+  (when (string-match "\\`\\(.+\\)/\\([^/]+\\)/\\([0-9]+\\)\\'" string)
+    (list (match-string 1 string) (match-string 2 string)
+          (string-to-number (match-string 3 string)))))
 
 ;;;; Typing indicators sent
 

@@ -213,11 +213,13 @@ In the dashboard, ~sgn-dashboard-name-face~ is used for chat names and ~sgn-dash
 #+vindex: sgn-chat-message-map
 #+vindex: sgn-dashboard-mode-map
 #+vindex: sgn-search-mode-map
-The keymap ~sgn-chat-mode-map~ is active everywhere in a chat buffer.  It binds =RET= to ~sgn-chat-return~, =S-<return>= and =C-j= to ~newline~, =C-c C-a= to ~sgn-attach-file~, =C-c C-s= to ~sgn-search-in-chat~, =C-c C-l= to ~sgn-load-more-history~, and =C-g= to ~sgn-chat-cancel-action~.
+The keymap ~sgn-chat-mode-map~ is active everywhere in a chat buffer.  It binds =RET= to ~sgn-chat-return~, =S-<return>= and =C-j= to ~newline~, =C-c C-a= to ~sgn-attach-file~, =C-c C-s= to ~sgn-search-in-chat~, =C-c C-l= to ~sgn-load-more-history~, and =C-g= and =C-c C-k= to ~sgn-chat-cancel-action~.
 
 The keymap ~sgn-chat-message-map~ holds the single-key commands for the message at point ([[#h:message-actions][Message actions]]).  It is attached to each rendered message through the =keymap= text property, so its keys are active only when point is on a message; in the input area the same keys insert text.
 
 The keymap ~sgn-dashboard-mode-map~ holds the dashboard bindings ([[#h:dashboard][Dashboard]]), and ~sgn-search-mode-map~ the bindings of the search results buffer ([[#h:searching][Searching]]).
+
+Where telega, the Telegram client, has a counterpart command, =sgn= uses telega's default key for it.
 
 ** Hooks
 :PROPERTIES:
@@ -309,6 +311,8 @@ The command ~sgn-dashboard~ opens the chat list buffer ([[#h:dashboard][Dashboar
 #+findex: sgn-chat-return
 #+findex: sgn-open-at-point
 #+findex: sgn-load-more-history
+#+findex: sgn-chat-next-message
+#+findex: sgn-chat-previous-message
 A chat buffer, in ~sgn-chat-mode~, has two parts: the message history, which is read-only, and below it the prompt and the input area.  Each chat has at most one buffer, named =*sgn: <display-name>*=; the buffer is found by its chat ID, not its name, and is renamed when the contact's or group's name changes.  The header line shows the chat's name, its disappearing message timer (for example =⏱ 1d=) if one is set, and who is typing.
 
 The history is always drawn from the database, in timestamp order, and is redrawn whenever the chat changes, keeping the input, its undo history, point, and each window's position.  Messages are grouped under a header naming the sender and time ([[#h:message-display][Message display]]).  Each message may show, besides its text, a quote of the message it replies to, its media, its reactions grouped by emoji, a =📌= mark if pinned, and annotations: =(edited)=, the send status label of a message you sent ([[#h:sending-messages-and-media][Sending messages and media]]), and on your own sent messages a =✓= once a recipient's device received it and =✓✓= once a recipient read or viewed it.  Mentions are shown as =@Name=.  A deleted message is replaced by =[Message deleted]=.  An incoming poll is shown as text beginning with =📊= and the question; =sgn= cannot vote in or create polls.
@@ -318,6 +322,8 @@ The command ~sgn-chat-return~, bound to =RET=, sends the input when point is in 
 The command ~sgn-open-at-point~ acts on what is at point in the history.  On a concealed spoiler, it reveals the spoilers of that message until the buffer is killed.  On a voice note, it plays it with the first program found in ~sgn-audio-players~; pressing =RET= again while it plays stops it.  On an image or file, it opens the file with the system's default application.  On a URL, it opens the URL with ~browse-url~.  Media that =signal-cli= has not downloaded is shown as =[Media not downloaded]= and cannot be opened.
 
 The command ~sgn-load-more-history~ shows ~sgn-history-page-size~ more of the chat's older messages, or reports that all history is loaded.  It is bound to =g= on messages and to =C-c C-l= anywhere in the chat buffer.
+
+On messages, =n= (~sgn-chat-next-message~) and =p= (~sgn-chat-previous-message~) move to the start of the next and previous message; =n= on the last message moves to the input area.
 
 ** Sending messages and media
 :PROPERTIES:
@@ -347,7 +353,7 @@ These commands operate on the message at point in a chat buffer.  Point can be a
 
 Other clients refer to a message by the timestamp Signal assigned to it, so actions that target a message (reacting, replying, editing, deleting for everyone, pinning) refuse a message of yours that is still /sending…/ or was not confirmed as sent.  They also refuse deleted messages.
 
-The command ~sgn-react~ sends a reaction to the message at point.  It prompts with ~completing-read~ over common emoji, shown with their names (for example "👍 thumbs up"); you can also type any emoji directly.  If you have already reacted to the message, invoking ~sgn-react~ again removes your reaction instead of prompting.  The reaction is shown at once and removed again, with the reason in the echo area, if =signal-cli= rejects it.  Bound to =R=.  Reactions from contacts, and those you send from your other linked devices, appear under the message as they arrive.
+The command ~sgn-react~ sends a reaction to the message at point.  It prompts with ~completing-read~ over common emoji, shown with their names (for example "👍 thumbs up"); you can also type any emoji directly.  If you have already reacted to the message, invoking ~sgn-react~ again removes your reaction instead of prompting.  The reaction is shown at once and removed again, with the reason in the echo area, if =signal-cli= rejects it.  Bound to =!=.  Reactions from contacts, and those you send from your other linked devices, appear under the message as they arrive.
 
 The command ~sgn-reply~ sets up a quoted reply to the message at point.  The prompt changes to show the quoted context, and the next message you send quotes it.  Press =C-g= (~sgn-chat-cancel-action~) to cancel.  Bound to =r=.
 
@@ -359,9 +365,9 @@ The command ~sgn-forward~ sends the message at point, with its text and attachme
 
 The command ~sgn-copy-text~ copies the message text at point to the kill ring, with mentions written as =@Name=.  Bound to =c=.
 
-The command ~sgn-toggle-pin~ pins or unpins the message at point.  If the message is already pinned, it is unpinned; otherwise, it is pinned.  The change is applied in =sgn= once =signal-cli= confirms it.  Pinned messages display a =📌= mark in the chat buffer; pins and unpins made by others or on your other devices are shown as they arrive.  Bound to =P=.
+The command ~sgn-toggle-pin~ pins or unpins the message at point.  If the message is already pinned, it is unpinned; otherwise, it is pinned.  The change is applied in =sgn= once =signal-cli= confirms it.  Pinned messages display a =📌= mark in the chat buffer; pins and unpins made by others or on your other devices are shown as they arrive.  Bound to =^=.
 
-The command ~sgn-chat-cancel-action~ cancels an in-progress reply or edit, restoring the normal prompt; cancelling an edit also clears the input.  If no action is in progress, it falls through to ~keyboard-quit~.  Bound to =C-g=.
+The command ~sgn-chat-cancel-action~ cancels an in-progress reply or edit, restoring the normal prompt; cancelling an edit also clears the input.  If no action is in progress, it falls through to ~keyboard-quit~.  Bound to =C-g= and =C-c C-k=.
 
 Changes made by others arrive the same way.  Incoming edits replace a message's text and mark it =(edited)=; a remote delete is honoured only when it comes from the message's sender, including deletions you make from your phone; reactions, pins, delivery and read receipts, and read syncs from your other devices update the chat as they arrive.  An edit, deletion or read sync that arrives before the message it refers to is kept and applied when that message arrives.  A message =signal-cli= could not decrypt, for instance because the sender's safety number changed, appears as a warning in the sender's chat instead of being dropped.  When the failure concerns only this device, such as a missing group sender key, =signal-cli= asks the sender's device to resend the message; if it does, the message replaces the warning, in its group if it was a group message.  Because =signal-cli= does not report whether the content was something Signal displays, such a warning may stand for a typing indicator, which is never resent and which the official clients drop silently.
 
@@ -396,15 +402,18 @@ In the search results buffer, ~sgn-search-goto-result~ (bound to =RET=) opens th
 #+findex: sgn-dashboard-mark-read
 #+findex: sgn-dashboard-toggle-mute
 #+findex: sgn-dashboard-toggle-pin
+#+findex: sgn-dashboard-next-unread
 The dashboard is a ~tabulated-list-mode~ buffer named =*sgn*=, in ~sgn-dashboard-mode~, that displays all conversations with messages, sorted by last message timestamp, with pinned chats always at the top.  Each row shows the chat name (marked =📌= if pinned), a preview of the last message with its sender, a relative timestamp, and an unread count.  Spoilers are concealed in previews; a muted chat shows =🔇=, and a group whose name is unknown shows as "Unnamed group".  Chats with unread messages are displayed in bold.  Long text is truncated with a fade-out gradient effect instead of an ellipsis.  The columns fill the window width: the chat name takes about a third of the space, between 20 and 40 columns, and the preview takes the rest.  They are resized whenever the window is.
 
 The command ~sgn-dashboard-open~ opens the chat at point.  Bound to =RET=.
 
-The command ~sgn-dashboard-mark-read~ marks the unread messages of the chat at point as read and, if ~sgn-send-read-receipts~ is non-nil, sends read receipts for them.  Bound to =d=.
+The command ~sgn-dashboard-mark-read~ marks the unread messages of the chat at point as read and, if ~sgn-send-read-receipts~ is non-nil, sends read receipts for them.  Bound to =r=.
 
 The command ~sgn-dashboard-toggle-mute~ mutes or unmutes the chat at point.  Muted chats are excluded from the global unread count and suppress desktop notifications.  The setting is local to =sgn=.  Bound to =M=.
 
-The command ~sgn-dashboard-toggle-pin~ pins or unpins the chat at point.  Pinned chats are sorted to the top of the list.  This chat pin is local to =sgn= and unrelated to pinning a message.  Bound to =P=.
+The command ~sgn-dashboard-toggle-pin~ pins or unpins the chat at point.  Pinned chats are sorted to the top of the list.  This chat pin is local to =sgn= and unrelated to pinning a message.  Bound to =P= and =^=.
+
+The command ~sgn-dashboard-next-unread~ moves to the next chat with unread messages, wrapping around at the end.  Bound to =M-g u=.
 
 The command ~sgn-dashboard-refresh~ reloads the dashboard data from the database.  Bound to =g=.  The dashboard also refreshes automatically whenever a chat changes.
 
@@ -435,6 +444,9 @@ The command ~sgn-contacts-refresh~ fetches the latest contacts and groups from =
 
 #+findex: sgn-global-mode
 The minor mode ~sgn-global-mode~ activates the global unread count indicator.  When enabled, it displays the number of unread messages in chats that are not muted, in either the mode line or tab bar, depending on the value of ~sgn-notification-style~ ([[#h:notifications][Notifications]]).  Nothing is displayed when there are no unread messages.  If =signal-cli= has failed, it displays =sgn:offline= instead; hovering over it shows the reason and the command that fixes it.  This mode is enabled automatically by ~sgn-start~ and disabled by ~sgn-stop~.
+
+#+findex: sgn-goto-unread
+Clicking the indicator runs ~sgn-goto-unread~, which opens the dashboard at the first chat with unread messages ([[#h:dashboard][Dashboard]]).
 
 ** Text formatting
 :PROPERTIES:

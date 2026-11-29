@@ -358,10 +358,17 @@ Return nil if MSG has no text."
                    body
                    (sgn-format-read-ranges (plist-get msg :styles-json))
                    (sgn-format-read-ranges (plist-get msg :mentions-json)))))
-        (dotimes (i (length text))
-          (when (get-text-property i 'sgn-spoiler text)
-            (aset text i ?▒)))
-        (replace-regexp-in-string "\n" " " (substring-no-properties text))))))
+        (replace-regexp-in-string "\n" " " (sgn-format--conceal-spoilers text))))))
+
+(defun sgn-format--conceal-spoilers (text)
+  "Return TEXT without properties, its spoiler characters replaced by ▒.
+The result is a new string: storing ▒ into TEXT in place fails when
+TEXT is all ASCII."
+  (apply #'string
+         (cl-loop for i below (length text)
+                  collect (if (get-text-property i 'sgn-spoiler text)
+                              ?▒
+                            (aref text i)))))
 
 (provide 'sgn-format)
 ;;; sgn-format.el ends here

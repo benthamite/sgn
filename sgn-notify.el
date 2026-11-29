@@ -25,6 +25,7 @@
 (declare-function sgn-chat-open "sgn-chat")
 (declare-function notifications-notify "notifications")
 (declare-function sgn-rpc-failure-advice "sgn-rpc")
+(declare-function sgn-goto-unread "sgn-dashboard")
 
 ;;;; Customization
 
@@ -62,6 +63,13 @@
 ;; The mode line only shows text properties of risky variables.
 (put 'sgn-notify--modeline-string 'risky-local-variable t)
 
+(defvar sgn-notify-indicator-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mode-line mouse-1] #'sgn-goto-unread)
+    (define-key map [tab-bar mouse-1] #'sgn-goto-unread)
+    map)
+  "Keymap of the indicator, in the mode line or the tab bar.")
+
 (defun sgn-notify--indicator-label ()
   "Return the propertized indicator text, or nil when there is nothing to show.
 A signal-cli failure takes precedence over the unread count, since
@@ -73,7 +81,7 @@ no new messages arrive until it is fixed."
    ((> sgn-notify--global-unread 0)
     (propertize (format "sgn:%d" sgn-notify--global-unread)
                 'face 'sgn-unread-face
-                'help-echo "Unread Signal messages"))))
+                'help-echo "Unread Signal messages\nmouse-1: go to the first unread chat"))))
 
 (defun sgn-notify-update ()
   "Recount unread messages and update the indicator."
@@ -81,9 +89,17 @@ no new messages arrive until it is fixed."
         (if (bound-and-true-p sgn-db--connection) (sgn-db-total-unread) 0))
   (setq sgn-notify--modeline-string
         (if-let* ((label (sgn-notify--indicator-label)))
-            (concat " [" label "]")
+            (sgn-notify--clickable (concat " [" label "]"))
           ""))
   (force-mode-line-update t))
+
+(defun sgn-notify--clickable (string)
+  "Return STRING made to run `sgn-goto-unread' when clicked."
+  (add-text-properties 0 (length string)
+                       (list 'mouse-face 'mode-line-highlight
+                             'keymap sgn-notify-indicator-map)
+                       string)
+  string)
 
 (defun sgn-notify-on-store-changed (_chat-ids)
   "Update the indicator, as `sgn-store-changed-functions' asks."
@@ -92,7 +108,7 @@ no new messages arrive until it is fixed."
 (defun sgn-notify--tab-bar-format ()
   "Tab bar format function for the sgn indicator."
   (when-let* ((label (sgn-notify--indicator-label)))
-    `((sgn-unread menu-item ,(concat " " label " ") ignore
+    `((sgn-unread menu-item ,(concat " " label " ") sgn-goto-unread
                   :help ,(or (sgn-rpc-failure-advice)
                              "Unread Signal messages")))))
 

@@ -1316,6 +1316,59 @@ and a delete that arrives first applies when the message does."
             (should (string-match-p "Alice: hi" (buffer-string))))
         (kill-buffer)))))
 
+(ert-deftest sgn-test-dashboard-moves-between-unread-chats ()
+  "Unread navigation skips read chats and wraps around."
+  (sgn-test-with-session
+    (sgn-test-receive (sgn-test-incoming "hi" 1000 :group sgn-test-group))
+    (sgn-test-receive (sgn-test-incoming "hello" 2000))
+    (sgn-mark-chat-read sgn-test-alice-uuid)
+    (with-current-buffer (get-buffer-create sgn-dashboard--buffer-name)
+      (unwind-protect
+          (progn
+            (sgn-dashboard-mode)
+            (sgn-dashboard--populate)
+            (goto-char (point-min))
+            (should (equal (sgn-dashboard--chat-id-at-point) sgn-test-alice-uuid))
+            (sgn-dashboard-next-unread)
+            (should (equal (sgn-dashboard--chat-id-at-point) sgn-test-group))
+            (sgn-dashboard-next-unread)
+            (should (equal (sgn-dashboard--chat-id-at-point) sgn-test-group))
+            (sgn-mark-chat-read sgn-test-group)
+            (sgn-dashboard--populate)
+            (should-error (sgn-dashboard-next-unread) :type 'user-error))
+        (kill-buffer)))))
+
+(ert-deftest sgn-test-indicator-click-goes-to-unread ()
+  "Clicking the indicator in the mode line or tab bar runs `sgn-goto-unread'."
+  (sgn-test-with-session
+    (sgn-test-receive (sgn-test-incoming "hi" 1000))
+    (sgn-notify-update)
+    (let ((map (get-text-property 1 'keymap sgn-notify--modeline-string)))
+      (should (eq (lookup-key map [mode-line mouse-1]) #'sgn-goto-unread))
+      (should (eq (lookup-key map [tab-bar mouse-1]) #'sgn-goto-unread)))))
+
+(ert-deftest sgn-test-chat-moves-between-messages ()
+  "n and p move between message starts; n after the last reaches the input."
+  (sgn-test-with-session
+    (sgn-test-receive (sgn-test-incoming "first" 1000))
+    (sgn-test-receive (sgn-test-incoming "second" 2000))
+    (sgn-test-run-deferred)
+    (with-current-buffer (sgn-chat-get-buffer sgn-test-alice-uuid)
+      (goto-char (point-min))
+      (let ((rowid (lambda () (get-text-property (point) 'sgn-message-rowid))))
+        (let ((first (funcall rowid)))
+          (should first)
+          (sgn-chat-next-message)
+          (let ((second (funcall rowid)))
+            (should (and second (not (equal first second))))
+            (sgn-chat-next-message)
+            (should (= (point) sgn-chat--input-marker))
+            (sgn-chat-previous-message)
+            (should (equal (funcall rowid) second))
+            (forward-char 2)
+            (sgn-chat-previous-message)
+            (should (equal (funcall rowid) first))))))))
+
 (ert-deftest sgn-test-notifications-coalesce ()
   "A backlog makes one notification per chat; read messages make none."
   (sgn-test-with-session

@@ -49,11 +49,14 @@
     (define-key map (kbd "c") #'sgn-chat)
     (define-key map (kbd "s") #'sgn-search)
     (define-key map (kbd "g") #'sgn-dashboard-refresh)
-    (define-key map (kbd "d") #'sgn-dashboard-mark-read)
+    (define-key map (kbd "r") #'sgn-dashboard-mark-read)
     (define-key map (kbd "M") #'sgn-dashboard-toggle-mute)
     (define-key map (kbd "P") #'sgn-dashboard-toggle-pin)
+    (define-key map (kbd "^") #'sgn-dashboard-toggle-pin)
+    (define-key map (kbd "M-g u") #'sgn-dashboard-next-unread)
     map)
-  "Keymap for `sgn-dashboard-mode'.")
+  "Keymap for `sgn-dashboard-mode'.
+Keys follow telega, the Telegram client, where it has a counterpart.")
 
 ;;;; Faces
 
@@ -397,6 +400,43 @@ dashboard shows the failure instead."
         (sgn-dashboard-mode))
       (sgn-dashboard--populate))
     (switch-to-buffer buf)))
+
+(defun sgn-dashboard-next-unread ()
+  "Move to the next chat with unread messages, wrapping around at the end."
+  (interactive)
+  (let ((start (line-beginning-position)))
+    (forward-line 1)
+    (unless (sgn-dashboard--search-unread (point-max))
+      (goto-char (point-min))
+      (unless (sgn-dashboard--search-unread (1+ start))
+        (goto-char start)
+        (user-error "No unread messages")))))
+
+(defun sgn-dashboard--search-unread (limit)
+  "Move to the first row from point, before LIMIT, of a chat with unread messages.
+Return non-nil if there is one; otherwise point is undefined."
+  (let (found)
+    (while (and (not found) (< (point) limit) (not (eobp)))
+      (if (sgn-dashboard--unread-row-p)
+          (setq found t)
+        (forward-line 1)))
+    found))
+
+(defun sgn-dashboard--unread-row-p ()
+  "Return non-nil if the row at point is a chat with unread messages."
+  (when-let* ((id (sgn-dashboard--chat-id-at-point))
+              (entry (cadr (assoc id tabulated-list-entries))))
+    (not (string-empty-p (aref entry 3)))))
+
+;;;###autoload
+(defun sgn-goto-unread ()
+  "Open the dashboard at the first chat with unread messages."
+  (interactive)
+  (sgn-dashboard)
+  (goto-char (point-min))
+  (unless (sgn-dashboard--search-unread (point-max))
+    (goto-char (point-min))
+    (message "No unread messages")))
 
 (defun sgn-dashboard--chat-id-at-point ()
   "Return the chat ID of the row at point, or nil."

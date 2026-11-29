@@ -235,23 +235,28 @@ when that buffer has none, and the NUMBER buffer is killed."
     (define-key map (kbd "C-c C-s") #'sgn-search-in-chat)
     (define-key map (kbd "C-c C-l") #'sgn-load-more-history)
     (define-key map (kbd "C-g") #'sgn-chat-cancel-action)
+    (define-key map (kbd "C-c C-k") #'sgn-chat-cancel-action)
     map)
-  "Keymap for `sgn-chat-mode'.")
+  "Keymap for `sgn-chat-mode'.
+Keys follow telega, the Telegram client, where it has a counterpart.")
 
 (defvar sgn-chat-message-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "r") #'sgn-reply)
-    (define-key map (kbd "R") #'sgn-react)
+    (define-key map (kbd "!") #'sgn-react)
     (define-key map (kbd "e") #'sgn-edit)
     (define-key map (kbd "d") #'sgn-delete)
     (define-key map (kbd "f") #'sgn-forward)
-    (define-key map (kbd "P") #'sgn-toggle-pin)
+    (define-key map (kbd "^") #'sgn-toggle-pin)
     (define-key map (kbd "c") #'sgn-copy-text)
     (define-key map (kbd "g") #'sgn-load-more-history)
+    (define-key map (kbd "n") #'sgn-chat-next-message)
+    (define-key map (kbd "p") #'sgn-chat-previous-message)
     map)
   "Keymap active on messages, through the `keymap' text property.
 Single-key commands live here rather than in `sgn-chat-mode-map',
-so that they do not shadow typing in the input area.")
+so that they do not shadow typing in the input area.  Keys follow
+telega, the Telegram client, where it has a counterpart.")
 
 ;;;; Major mode
 
@@ -667,6 +672,31 @@ The input being composed is set aside until the edit is done."
   (sgn-chat--redraw-prompt)
   (sgn-chat--set-input text)
   (goto-char (point-max)))
+
+(defun sgn-chat-next-message ()
+  "Move to the start of the next message, or to the input after the last."
+  (interactive)
+  (let ((pos (next-single-property-change (point) 'sgn-message-rowid)))
+    (while (and pos (not (get-text-property pos 'sgn-message-rowid)))
+      (setq pos (next-single-property-change pos 'sgn-message-rowid)))
+    (goto-char (or pos sgn-chat--input-marker))))
+
+(defun sgn-chat-previous-message ()
+  "Move to the start of the previous message."
+  (interactive)
+  (let ((pos (sgn-chat--run-start (min (point) (1- (point-max)))))
+        found)
+    (while (and (not found) (> pos (point-min)))
+      (setq pos (sgn-chat--run-start (1- pos)))
+      (when (get-text-property pos 'sgn-message-rowid)
+        (setq found pos)))
+    (when found
+      (goto-char found))))
+
+(defun sgn-chat--run-start (pos)
+  "Return the start of the message, or of the text between messages, at POS."
+  (or (previous-single-property-change (1+ pos) 'sgn-message-rowid)
+      (point-min)))
 
 (defun sgn-chat-cancel-action ()
   "Cancel the reply or edit being composed, or quit."

@@ -222,8 +222,11 @@ The name column takes about a third of the flexible space, within
                          (selected-window))))
 
 (defun sgn-dashboard--on-window-change (window)
-  "Refill the columns if WINDOW's width no longer matches them."
-  (with-current-buffer (window-buffer window)
+  "Refill the columns if WINDOW's width no longer matches them.
+Emacs makes the dashboard current when it runs this buffer-local hook,
+including for a window that has just stopped showing the dashboard, so
+act only if WINDOW still shows the current buffer."
+  (when (eq (window-buffer window) (current-buffer))
     (when (sgn-dashboard--set-columns (window-body-width window))
       (sgn-dashboard--populate))))
 

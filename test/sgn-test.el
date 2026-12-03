@@ -1316,6 +1316,29 @@ and a delete that arrives first applies when the message does."
             (should (string-match-p "Alice: hi" (buffer-string))))
         (kill-buffer)))))
 
+;; Emacs runs the dashboard's buffer-local `window-buffer-change-functions'
+;; with the dashboard current, also for a window that now shows another
+;; buffer.  The handler once switched to that buffer and filled it.
+(ert-deftest sgn-test-dashboard-window-change-leaves-other-buffers-alone ()
+  "A window leaving the dashboard does not get the dashboard drawn into it."
+  (sgn-test-with-session
+    (sgn-test-receive (sgn-test-incoming "hi" 1000))
+    (let ((other (generate-new-buffer "other")))
+      (with-current-buffer (get-buffer-create sgn-dashboard--buffer-name)
+        (unwind-protect
+            (progn
+              (sgn-dashboard-mode)
+              (sgn-dashboard--populate)
+              (with-current-buffer other (insert "untouched"))
+              (set-window-buffer (selected-window) other)
+              (setq sgn-dashboard--name-width 0)
+              (sgn-dashboard--on-window-change (selected-window))
+              (with-current-buffer other
+                (should (equal (buffer-string) "untouched"))
+                (should-not (local-variable-p 'tabulated-list-format))))
+          (kill-buffer other)
+          (kill-buffer))))))
+
 (ert-deftest sgn-test-dashboard-moves-between-unread-chats ()
   "Unread navigation skips read chats and wraps around."
   (sgn-test-with-session

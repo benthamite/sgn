@@ -1370,6 +1370,30 @@ and a delete that arrives first applies when the message does."
       (should (eq (lookup-key map [mode-line mouse-1]) #'sgn-goto-unread))
       (should (eq (lookup-key map [tab-bar mouse-1]) #'sgn-goto-unread)))))
 
+(ert-deftest sgn-test-modeline-indicator-keeps-list-valid ()
+  "Installing the indicator in an empty `global-mode-string' seeds a string.
+A list that starts with a symbol is a conditional to the mode
+line, which shows \"*invalid*\" for one holding only the indicator."
+  ;; `format-mode-line' returns "" for everything in batch, so this
+  ;; checks the shape of the list instead of what it renders.
+  (let ((sgn-notification-style 'modeline))
+    (dolist (initial (list nil "clock"))
+      (let ((global-mode-string initial))
+        (sgn-notify--install)
+        (sgn-notify--install)
+        (should (equal global-mode-string
+                       (if initial
+                           (list "" initial 'sgn-notify--modeline-string)
+                         (list "" 'sgn-notify--modeline-string))))
+        (should (stringp (car global-mode-string)))
+        (sgn-notify--uninstall)
+        (should-not (memq 'sgn-notify--modeline-string global-mode-string))
+        (should (stringp (car global-mode-string)))))
+    (let ((global-mode-string (list "" 'other-package-string)))
+      (sgn-notify--install)
+      (sgn-notify--uninstall)
+      (should (equal global-mode-string (list "" 'other-package-string))))))
+
 (ert-deftest sgn-test-chat-moves-between-messages ()
   "n and p move between message starts; n after the last reaches the input."
   (sgn-test-with-session

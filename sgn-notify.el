@@ -116,6 +116,7 @@ no new messages arrive until it is fixed."
   "Add the indicator where `sgn-notification-style' says."
   (pcase sgn-notification-style
     ('modeline
+     (sgn-notify--seed-global-mode-string)
      (unless (memq 'sgn-notify--modeline-string global-mode-string)
        (setq global-mode-string
              (append global-mode-string '(sgn-notify--modeline-string)))))
@@ -124,6 +125,20 @@ no new messages arrive until it is fixed."
        (unless (memq 'sgn-notify--tab-bar-format tab-bar-format)
          (setq tab-bar-format
                (append tab-bar-format '(sgn-notify--tab-bar-format))))))))
+
+(defun sgn-notify--seed-global-mode-string ()
+  "Make `global-mode-string' a list that starts with a string.
+The mode line reads a list whose first element is a symbol as a
+conditional, not as a sequence, and shows \"*invalid*\" for one
+that holds nothing but the indicator.  So an empty value becomes
+a list of the empty string, as in `display-time-mode', and a
+value that is a single construct instead of a list is kept as
+that list's second element."
+  (cond
+   ((null global-mode-string)
+    (setq global-mode-string (list "")))
+   ((atom global-mode-string)
+    (setq global-mode-string (list "" global-mode-string)))))
 
 (defun sgn-notify--uninstall ()
   "Remove the indicator."

@@ -223,6 +223,8 @@ The user option @code{sgn-prompt} specifies the input prompt string displayed at
 @vindex sgn-audio-players
 The user option @code{sgn-image-max-width} sets the maximum pixel width for inline image rendering in chat buffers.  The default is 300.  Increase this on high-resolution displays or if you want larger image previews.
 
+On macOS@comma{} drawing a photo that carries HDR data can crash Emacs inside the system's drawing code.  Photos are therefore drawn from copies without that data@comma{} which the system's @samp{sips} program makes in the background and sgn keeps in the @samp{previews} directory of @code{sgn-db-directory}.  Until its copy is ready@comma{} or if it cannot be made@comma{} a photo shows as @samp{[Image: NAME]}.  PNG@comma{} GIF and WebP images are drawn directly.  @samp{RET} always opens the original.
+
 The user option @code{sgn-sticker-max-width} sets the maximum pixel width for sticker images.  The default is 150.  Stickers are typically smaller than photos@comma{} so a separate limit keeps them from appearing disproportionately large.
 
 The user option @code{sgn-enable-animation} controls whether animated images@comma{} such as animated stickers and GIFs@comma{} are animated.  The default is @code{t}.  Set this to @code{nil} if animations are distracting or cause performance issues.
@@ -864,7 +866,7 @@ The function @code{sgn-media-render} inserts a line showing a media plist in a c
 
 The function @code{sgn-media-path} returns the file holding a media plist@comma{} or @code{nil} if it is absent: the file's own path for attachments sent from Emacs@comma{} the sticker file for stickers@comma{} and otherwise the file named by the attachment ID inside the @samp{attachments} directory of @code{sgn-data-directory}.  Since attachment IDs come from the network@comma{} an ID containing a slash is rejected.  @code{sgn-media-find-sticker} locates the file for a sticker by pack ID and sticker ID@comma{} using the pack's @samp{manifest.json} if present and the numeric ID as the file name otherwise.
 
-The function @code{sgn-media-delete-files} deletes the files @samp{signal-cli} stored for a list of media plists@comma{} leaving files sent from Emacs and stickers alone.
+The function @code{sgn-media-delete-files} deletes the files @samp{signal-cli} stored for a list of media plists@comma{} leaving files sent from Emacs and stickers alone.  It also deletes the copies sgn made of any of them (see @ref{Media rendering, , Media rendering}).
 
 The function @code{sgn-media-open} opens a file with the system's default application.  The function @code{sgn-media-play-audio} plays an audio file with the first program found in @code{sgn-audio-players}@comma{} or stops the voice note playing if one is; if the player exits with an error@comma{} it says so.
 

@@ -105,6 +105,8 @@ The user option ~sgn-prompt~ specifies the input prompt string displayed at the 
 #+vindex: sgn-audio-players
 The user option ~sgn-image-max-width~ sets the maximum pixel width for inline image rendering in chat buffers.  The default is 300.  Increase this on high-resolution displays or if you want larger image previews.
 
+On macOS, drawing a photo that carries HDR data can crash Emacs inside the system's drawing code.  Photos are therefore drawn from copies without that data, which the system's =sips= program makes in the background and sgn keeps in the =previews= directory of ~sgn-db-directory~.  Until its copy is ready, or if it cannot be made, a photo shows as =[Image: NAME]=.  PNG, GIF and WebP images are drawn directly.  =RET= always opens the original.
+
 The user option ~sgn-sticker-max-width~ sets the maximum pixel width for sticker images.  The default is 150.  Stickers are typically smaller than photos, so a separate limit keeps them from appearing disproportionately large.
 
 The user option ~sgn-enable-animation~ controls whether animated images, such as animated stickers and GIFs, are animated.  The default is ~t~.  Set this to ~nil~ if animations are distracting or cause performance issues.
@@ -771,7 +773,7 @@ The function ~sgn-media-render~ inserts a line showing a media plist in a chat b
 
 The function ~sgn-media-path~ returns the file holding a media plist, or ~nil~ if it is absent: the file's own path for attachments sent from Emacs, the sticker file for stickers, and otherwise the file named by the attachment ID inside the =attachments= directory of ~sgn-data-directory~.  Since attachment IDs come from the network, an ID containing a slash is rejected.  ~sgn-media-find-sticker~ locates the file for a sticker by pack ID and sticker ID, using the pack's =manifest.json= if present and the numeric ID as the file name otherwise.
 
-The function ~sgn-media-delete-files~ deletes the files =signal-cli= stored for a list of media plists, leaving files sent from Emacs and stickers alone.
+The function ~sgn-media-delete-files~ deletes the files =signal-cli= stored for a list of media plists, leaving files sent from Emacs and stickers alone.  It also deletes the copies sgn made of any of them (see [[#h:media-rendering][Media rendering]]).
 
 The function ~sgn-media-open~ opens a file with the system's default application.  The function ~sgn-media-play-audio~ plays an audio file with the first program found in ~sgn-audio-players~, or stops the voice note playing if one is; if the player exits with an error, it says so.
 

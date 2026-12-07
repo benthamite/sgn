@@ -1491,6 +1491,90 @@ line, which shows \"*invalid*\" for one holding only the indicator."
             (should (string-match-p "\\[" (buffer-string)))))
       (delete-directory sgn-data-directory t))))
 
+;;;; Photo copies
+
+(defmacro sgn-test-with-photo (&rest body)
+  "Run BODY with PHOTO, an attachment JPEG, and a fake macOS photo copier."
+  (declare (indent 0))
+  `(let* ((sgn-data-directory (make-temp-file "sgn-test-" t))
+          (sgn-db-directory (expand-file-name "db" sgn-data-directory))
+          (system-type 'darwin)
+          (photo (expand-file-name "attachments/p.jpg" sgn-data-directory))
+          (exec-path (cons sgn-data-directory exec-path))
+          (sgn-chat-id "chat")
+          (redrawn nil)
+          sgn-media--copy-queue sgn-media--copy-failures sgn-media--copy-chats)
+     (unwind-protect
+         (cl-letf (((symbol-function 'sgn--log) #'ignore)
+                   ((symbol-function 'sgn-chat-schedule-redraw)
+                    (lambda (id) (push id redrawn))))
+           (make-directory (file-name-directory photo))
+           (let ((coding-system-for-write 'binary))
+             (write-region "\xff\xd8\xff\xe0 photo" nil photo nil 'silent))
+           (sgn-test-write-sips "for last; do :; done; echo copy > \"$last\"")
+           ,@body)
+       (delete-directory sgn-data-directory t))))
+
+(defun sgn-test-write-sips (script)
+  "Make the fake sips program run the shell SCRIPT."
+  (let ((file (expand-file-name "sips" sgn-data-directory)))
+    (write-region (concat "#!/bin/sh\n" script "\n") nil file nil 'silent)
+    (set-file-modes file #o755)))
+
+(defun sgn-test-wait-for-copies ()
+  "Wait until no photo is being copied."
+  (with-timeout (10 (error "Photo copies did not finish"))
+    (while sgn-media--copy-queue
+      (accept-process-output nil 0.05))))
+
+(ert-deftest sgn-test-photo-is-drawn-from-a-copy ()
+  "A photo is never drawn itself: the chat is redrawn once its copy exists."
+  (sgn-test-with-photo
+    (should-not (sgn-media--display-file photo))
+    (should-not (sgn-media--display-file photo))
+    (should (equal sgn-media--copy-queue (list photo)))
+    (sgn-test-wait-for-copies)
+    (should (equal redrawn '("chat")))
+    (let ((file (sgn-media--display-file photo)))
+      (should (equal file (sgn-media--copy-file photo)))
+      (should (= (file-modes file) #o600))
+      (should-not sgn-media--copy-queue))))
+
+(ert-deftest sgn-test-photo-copy-failure-is-not-retried ()
+  "A photo that cannot be copied is not drawn, nor copied on every redraw."
+  (sgn-test-with-photo
+    (sgn-test-write-sips "exit 0")
+    (should-not (sgn-media--display-file photo))
+    (sgn-test-wait-for-copies)
+    (should (equal redrawn '("chat")))
+    (should-not (sgn-media--display-file photo))
+    (should-not sgn-media--copy-queue)))
+
+(ert-deftest sgn-test-photo-copy-is-deleted-with-the-photo ()
+  "Deleting a message's files deletes the copy, even one still being made."
+  (sgn-test-with-photo
+    (sgn-media--display-file photo)
+    (sgn-test-wait-for-copies)
+    (sgn-media-delete-files '((:attachment-id "p.jpg")))
+    (should-not (file-exists-p photo))
+    (should-not (directory-files (expand-file-name "previews" sgn-db-directory)
+                                 nil "jpg"))
+    (write-region "\xff\xd8\xff\xe0 photo" nil photo nil 'silent)
+    (sgn-media--display-file photo)
+    (sgn-media-delete-files '((:attachment-id "p.jpg")))
+    (sgn-test-wait-for-copies)
+    (should-not (directory-files (expand-file-name "previews" sgn-db-directory)
+                                 nil "jpg"))))
+
+(ert-deftest sgn-test-other-images-are-drawn-directly ()
+  "Images that may be animated or transparent, and other systems, use no copy."
+  (sgn-test-with-photo
+    (let ((gif (expand-file-name "attachments/a.gif" sgn-data-directory)))
+      (write-region "GIF89a" nil gif nil 'silent)
+      (should (equal (sgn-media--display-file gif) gif)))
+    (let ((system-type 'gnu/linux))
+      (should (equal (sgn-media--display-file photo) photo)))))
+
 ;;;; Import
 
 (ert-deftest sgn-test-import-from-export ()

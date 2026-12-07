@@ -437,6 +437,13 @@ The command ~sgn-block-contact~ blocks a contact or group after confirmation.  T
 
 The command ~sgn-contacts-refresh~ fetches the latest contacts and groups from =signal-cli= and updates both the in-memory cache and the database.  A contact's display name is their nickname, the name you gave them, their profile name, or their username, in that order of preference.  When a contact entry or a group's member list pairs a phone number with an ACI, data stored under the number is merged into the ACI.  This runs automatically on startup and every five minutes, but you can invoke it manually if a contact name has not yet updated.
 
+#+vindex: sgn-failure-functions
+The hook ~sgn-failure-functions~ reports failures of the automatic refresh, which nobody is there to see.  Each function on it is called with a symbol naming the job (~sgn-contacts-refresh~) and an error object, once per failed run: when a request cannot be sent, when =signal-cli= replies with an error, or when recording its reply fails.  A run skipped because =signal-cli= is not running, or a request abandoned because it stopped, is not a failure.  An error in a hook function is shown rather than signaled.  For example, to send these failures to an alerting service:
+
+#+begin_src emacs-lisp
+(add-hook 'sgn-failure-functions #'my-report-failure)
+#+end_src
+
 ** Global indicator
 :PROPERTIES:
 :CUSTOM_ID: h:global-indicator

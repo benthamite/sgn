@@ -375,13 +375,17 @@ are as in `sgn-rpc-send'."
                                   (targetTimestamp . ,target-ts)))
                 callback error-callback))
 
-(defun sgn-rpc-list-contacts (callback)
-  "Request the contact list from signal-cli, passing it to CALLBACK."
-  (sgn-rpc-send "listContacts" nil callback #'ignore))
+(defun sgn-rpc-list-contacts (callback &optional error-callback)
+  "Request the contact list from signal-cli, passing it to CALLBACK.
+ERROR-CALLBACK, if non-nil, is called with the error object of a
+failed request, which is otherwise ignored."
+  (sgn-rpc-send "listContacts" nil callback (or error-callback #'ignore)))
 
-(defun sgn-rpc-list-groups (callback)
-  "Request the group list from signal-cli, passing it to CALLBACK."
-  (sgn-rpc-send "listGroups" nil callback #'ignore))
+(defun sgn-rpc-list-groups (callback &optional error-callback)
+  "Request the group list from signal-cli, passing it to CALLBACK.
+ERROR-CALLBACK, if non-nil, is called with the error object of a
+failed request, which is otherwise ignored."
+  (sgn-rpc-send "listGroups" nil callback (or error-callback #'ignore)))
 
 (provide 'sgn-rpc)
 ;;; sgn-rpc.el ends here

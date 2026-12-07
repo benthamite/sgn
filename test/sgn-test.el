@@ -1640,5 +1640,76 @@ line, which shows \"*invalid*\" for one holding only the indicator."
   (should-not (sgn-parse-message-id "chat/sender/notanumber"))
   (should-not (sgn-parse-message-id "chat/1795000000000")))
 
+;;;; Failure hook
+
+(defmacro sgn-test-with-refresh (replies &rest body)
+  "Run BODY with signal-cli running and answering requests with REPLIES.
+REPLIES maps a method name to (result . VALUE) or (error . OBJECT).
+Within BODY, `failures' is the list of (JOB . MESSAGE) the failure hook
+received, newest first."
+  (declare (indent 1))
+  `(let ((failures nil)
+         (replies ,replies))
+     (let ((sgn-failure-functions
+            (list (lambda (job err)
+                    (push (cons job (error-message-string err)) failures)))))
+       (cl-letf (((symbol-function 'sgn--log) #'ignore)
+                 ((symbol-function 'sgn-rpc-alive-p) (lambda () t))
+                 ((symbol-function 'sgn-rpc-send)
+                  (lambda (method _params callback error-callback)
+                    (let ((reply (cdr (assoc method replies))))
+                      (if (eq (car reply) 'result)
+                          (funcall callback (cdr reply))
+                        (funcall error-callback (cdr reply)))))))
+         ,@body))))
+
+(ert-deftest sgn-test-refresh-failure-reaches-hook ()
+  "An error reply to the unattended refresh runs the failure hook once."
+  (sgn-test-with-refresh
+      '(("listContacts" . (error . ((code . -1) (message . "Not registered"))))
+        ("listGroups" . (error . ((code . -1) (message . "Not registered")))))
+    (sgn-contacts--refresh-if-running)
+    (should (= 1 (length failures)))
+    (should (eq (caar failures) 'sgn-contacts-refresh))
+    (should (string-match-p "listContacts.*Not registered" (cdar failures)))))
+
+(ert-deftest sgn-test-refresh-recording-failure-reaches-hook ()
+  "An error while recording the reply runs the failure hook."
+  (sgn-test-with-refresh
+      '(("listContacts" . (result . nil)) ("listGroups" . (result . nil)))
+    (cl-letf (((symbol-function 'sgn-contacts--record-contacts) #'ignore)
+              ((symbol-function 'sgn-contacts--record-groups)
+               (lambda (_) (error "Database is locked"))))
+      (sgn-contacts--refresh-if-running))
+    (should (equal failures '((sgn-contacts-refresh . "Database is locked"))))))
+
+(ert-deftest sgn-test-refresh-send-failure-reaches-hook ()
+  "A request that cannot be sent runs the failure hook."
+  (sgn-test-with-refresh nil
+    (cl-letf (((symbol-function 'sgn-rpc-send)
+               (lambda (&rest _) (error "Process sgn-rpc not running"))))
+      (sgn-contacts--refresh-if-running))
+    (should (equal failures '((sgn-contacts-refresh . "Process sgn-rpc not running"))))))
+
+(ert-deftest sgn-test-refresh-skips-are-not-failures ()
+  "A stopped signal-cli or an abandoned request does not run the hook."
+  (sgn-test-with-refresh
+      '(("listContacts" . (error . ((message . "stopped") (abandoned . t))))
+        ("listGroups" . (result . nil)))
+    (cl-letf (((symbol-function 'sgn-contacts--record-groups) #'ignore))
+      (sgn-contacts--refresh-if-running)
+      (cl-letf (((symbol-function 'sgn-rpc-alive-p) #'ignore))
+        (sgn-contacts--refresh-if-running)))
+    (should-not failures)))
+
+(ert-deftest sgn-test-broken-failure-hook-is-contained ()
+  "A failure hook that signals does not break the refresh."
+  (sgn-test-with-refresh
+      '(("listContacts" . (error . ((message . "boom"))))
+        ("listGroups" . (error . ((message . "boom")))))
+    (let ((sgn-failure-functions (list (lambda (&rest _) (error "Hook broke"))))
+          (inhibit-message t))
+      (sgn-contacts--refresh-if-running))))
+
 (provide 'sgn-test)
 ;;; sgn-test.el ends here

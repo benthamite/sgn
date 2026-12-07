@@ -88,16 +88,75 @@
 (defconst sgn-contacts--refresh-interval 300
   "Seconds between automatic contact refreshes.")
 
+(defcustom sgn-failure-functions nil
+  "Abnormal hook run when a job sgn runs unattended fails.
+Each function is called with JOB, a symbol naming the job, and ERR, an
+error object as `condition-case' binds it.  It runs once per failed run
+of the periodic contacts refresh (JOB `sgn-contacts-refresh'), whether
+the failure is signaled at once or arrives later in signal-cli's reply.
+A run skipped because signal-cli is not running is not a failure.  An
+error in a hook function is shown, not signaled."
+  :type 'hook
+  :group 'sgn)
+
 (defun sgn-contacts-refresh ()
   "Fetch contacts and groups from signal-cli and record them."
   (interactive)
-  (sgn-rpc-list-contacts #'sgn-contacts--record-contacts)
-  (sgn-rpc-list-groups #'sgn-contacts--record-groups))
+  (sgn-contacts--request nil))
 
 (defun sgn-contacts--refresh-if-running ()
-  "Refresh contacts if signal-cli is running."
+  "Refresh contacts if signal-cli is running, reporting a failure.
+A failure of this unattended run runs `sgn-failure-functions' once."
   (when (sgn-rpc-alive-p)
-    (sgn-contacts-refresh)))
+    (let* ((failed nil)
+           (on-failure (lambda (err)
+                         (unless failed
+                           (setq failed t)
+                           (sgn-contacts--run-failure-hook 'sgn-contacts-refresh err)))))
+      (condition-case err
+          (sgn-contacts--request on-failure)
+        (error (funcall on-failure err))))))
+
+(defun sgn-contacts--request (on-failure)
+  "Request contacts and groups from signal-cli and record the replies.
+ON-FAILURE, if non-nil, is called with an error object when signal-cli
+replies with an error or recording a reply signals one.  A request
+abandoned because signal-cli stopped is not a failure.  Without
+ON-FAILURE, error replies are ignored and recording errors are shown."
+  (sgn-rpc-list-contacts
+   (sgn-contacts--recorder #'sgn-contacts--record-contacts on-failure)
+   (sgn-contacts--error-handler "listContacts" on-failure))
+  (sgn-rpc-list-groups
+   (sgn-contacts--recorder #'sgn-contacts--record-groups on-failure)
+   (sgn-contacts--error-handler "listGroups" on-failure)))
+
+(defun sgn-contacts--recorder (record on-failure)
+  "Return a reply callback that calls RECORD and passes its error to ON-FAILURE.
+Without ON-FAILURE, return RECORD itself."
+  (if (null on-failure)
+      record
+    (lambda (reply)
+      (condition-case err
+          (funcall record reply)
+        (error
+         (sgn--log "ERROR in %S: %S" record err)
+         (funcall on-failure err))))))
+
+(defun sgn-contacts--error-handler (method on-failure)
+  "Return the error callback for METHOD's request, which calls ON-FAILURE.
+Without ON-FAILURE, return `ignore'."
+  (if (null on-failure)
+      #'ignore
+    (lambda (error-obj)
+      (unless (alist-get 'abandoned error-obj)
+        (funcall on-failure
+                 (list 'error (format "signal-cli %s failed: %s" method
+                                      (alist-get 'message error-obj))))))))
+
+(defun sgn-contacts--run-failure-hook (job err)
+  "Run `sgn-failure-functions' with JOB and ERR, showing their errors."
+  (with-demoted-errors "sgn: error in sgn-failure-functions: %S"
+    (run-hook-with-args 'sgn-failure-functions job err)))
 
 (defun sgn-contacts-start-refresh-timer ()
   "Refresh contacts now and then periodically."

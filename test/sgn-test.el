@@ -1571,7 +1571,9 @@ line, which shows \"*invalid*\" for one holding only the indicator."
   (sgn-test-with-photo
     (let ((gif (expand-file-name "attachments/a.gif" sgn-data-directory)))
       (write-region "GIF89a" nil gif nil 'silent)
-      (should (equal (sgn-media--display-file gif) gif)))
+      ;; An Emacs built without image support recognizes no image type.
+      (dlet ((image-types '(gif)))
+        (should (equal (sgn-media--display-file gif) gif))))
     (let ((system-type 'gnu/linux))
       (should (equal (sgn-media--display-file photo) photo)))))
 
@@ -1792,7 +1794,9 @@ received, newest first."
       '(("listContacts" . (error . ((message . "boom"))))
         ("listGroups" . (error . ((message . "boom")))))
     (let ((sgn-failure-functions (list (lambda (&rest _) (error "Hook broke"))))
-          (inhibit-message t))
+          (inhibit-message t)
+          ;; ERT sets this before Emacs 30, and `with-demoted-errors' obeys it.
+          (debug-on-error nil))
       (sgn-contacts--refresh-if-running))))
 
 (ert-deftest sgn-test-import-desktop-directory ()

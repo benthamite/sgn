@@ -1795,5 +1795,34 @@ received, newest first."
           (inhibit-message t))
       (sgn-contacts--refresh-if-running))))
 
+(ert-deftest sgn-test-import-desktop-directory ()
+  "Signal Desktop's data is looked for where each system keeps it."
+  (let* ((home (make-temp-file "sgn-home-" t))
+         (process-environment (append (list (concat "HOME=" home) "XDG_CONFIG_HOME")
+                                      process-environment))
+         (config (expand-file-name ".config/Signal" home))
+         (flatpak (expand-file-name ".var/app/org.signal.Signal/config/Signal" home))
+         (sgn-import-desktop-directory nil))
+    (unwind-protect
+        (progn
+          (let ((system-type 'darwin))
+            (should (equal (sgn-import--desktop-directory)
+                           (expand-file-name "Library/Application Support/Signal" home))))
+          (let ((system-type 'gnu/linux))
+            (should (equal (sgn-import--desktop-directory) config))
+            (make-directory flatpak t)
+            (should (equal (sgn-import--desktop-directory) flatpak))
+            (make-directory config t)
+            (should (equal (sgn-import--desktop-db-path)
+                           (expand-file-name "sql/db.sqlite" config)))
+            (let ((process-environment (cons "XDG_CONFIG_HOME=" process-environment)))
+              (should (equal (sgn-import--desktop-directory) config)))
+            (let ((process-environment (cons "XDG_CONFIG_HOME=/xdg" process-environment)))
+              (delete-directory flatpak t)
+              (should (equal (sgn-import--desktop-directory) "/xdg/Signal")))
+            (let ((sgn-import-desktop-directory "/elsewhere"))
+              (should (equal (sgn-import--desktop-config-path) "/elsewhere/config.json")))))
+      (delete-directory home t))))
+
 (provide 'sgn-test)
 ;;; sgn-test.el ends here

@@ -26,8 +26,10 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'seq)
 (require 'subr-x)
 (require 'json)
+(require 'xdg)
 (require 'sgn-db)
 (require 'sgn-format)
 
@@ -42,17 +44,37 @@
 
 ;;;; Configuration
 
-(defconst sgn-import--desktop-directory
-  (expand-file-name "Library/Application Support/Signal" (getenv "HOME"))
-  "Directory of Signal Desktop's data.")
+(defcustom sgn-import-desktop-directory nil
+  "Directory of Signal Desktop's data, or nil to look for it.
+When nil, use the place where Signal Desktop keeps its data on this system:
+\"~/Library/Application Support/Signal\" on macOS; elsewhere \"Signal\" under
+$XDG_CONFIG_HOME, by default \"~/.config\", or the data of the Flatpak package
+if only that exists."
+  :type '(choice (const :tag "Look for it" nil) directory)
+  :group 'sgn)
 
 (defun sgn-import--desktop-db-path ()
   "Return the path of Signal Desktop's SQLCipher database."
-  (expand-file-name "sql/db.sqlite" sgn-import--desktop-directory))
+  (expand-file-name "sql/db.sqlite" (sgn-import--desktop-directory)))
 
 (defun sgn-import--desktop-config-path ()
   "Return the path of Signal Desktop's config file, which holds the key."
-  (expand-file-name "config.json" sgn-import--desktop-directory))
+  (expand-file-name "config.json" (sgn-import--desktop-directory)))
+
+(defun sgn-import--desktop-directory ()
+  "Return the directory of Signal Desktop's data.
+It need not exist."
+  (or sgn-import-desktop-directory
+      (let ((candidates (sgn-import--desktop-directories)))
+        (or (seq-find #'file-directory-p candidates)
+            (car candidates)))))
+
+(defun sgn-import--desktop-directories ()
+  "Return the directories where Signal Desktop may keep its data, best first."
+  (if (eq system-type 'darwin)
+      (list (expand-file-name "~/Library/Application Support/Signal"))
+    (list (expand-file-name "Signal" (xdg-config-home))
+          (expand-file-name "~/.var/app/org.signal.Signal/config/Signal"))))
 
 ;;;; Running helpers
 

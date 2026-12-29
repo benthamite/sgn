@@ -472,7 +472,10 @@ Incoming styles are rendered with the faces listed in [[#h:text-formatting-faces
 :END:
 
 #+findex: sgn-import-from-desktop
-The command ~sgn-import-from-desktop~ imports text message history from Signal Desktop's SQLCipher database into =sgn='s SQLite database.  This requires the =sqlcipher= CLI tool (installable via =brew install sqlcipher= on macOS) and a local Signal Desktop installation; the command looks for Signal Desktop's data under =~/Library/Application Support/Signal=, its location on macOS.  It starts =sgn= first if needed.
+#+vindex: sgn-import-desktop-directory
+The command ~sgn-import-from-desktop~ imports text message history from Signal Desktop's SQLCipher database into =sgn='s SQLite database.  This requires the =sqlcipher= CLI tool (installable via =brew install sqlcipher= on macOS) and a local Signal Desktop installation.  It starts =sgn= first if needed.
+
+The user option ~sgn-import-desktop-directory~ is the directory of Signal Desktop's data.  The default, ~nil~, looks for it in the usual place: =~/Library/Application Support/Signal= on macOS; elsewhere =Signal= under =$XDG_CONFIG_HOME= (by default =~/.config=), or the data of the Flatpak package, =~/.var/app/org.signal.Signal/config/Signal=, if only that exists.
 
 The import exports the relevant tables of Signal Desktop's encrypted database to a temporary plain SQLite file, which is deleted afterwards.  Only incoming and outgoing messages with text are imported, together with their quotes and their reactions, taken from each message's own record; attachments, stories, and messages that were deleted for everyone are not.  Messages whose disappearing timer has already run out are skipped, and the others keep counting down.  Imported messages are marked read.  Chat names from Signal Desktop are used only for chats =sgn= has no name for.  The whole import runs in one database transaction, and messages already in the database are skipped, so the command can safely be run again to fill a gap in the history, for example after relinking with ~sgn-link~.  When it finishes, it reports the numbers of new messages and of reactions imported.
 
